@@ -1,0 +1,7 @@
+@FinancialOperations.Api_HostAddress = http://localhost:5293
+
+### قرارداد OpenAPI (فقط در محیط Development)
+GET {{FinancialOperations.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
