@@ -1,6 +1,6 @@
 # ساختار راه‌حل و قوانین وابستگی
 
-## ۱. درخت پوشه‌ها (وضعیت واقعی فاز ۰)
+## ۱. درخت پوشه‌ها (ساختار پایه؛ پوشه‌های داخلی در فازهای ۱ و ۲ اضافه شده‌اند)
 
 ```
 FinancialOperations/
@@ -45,7 +45,7 @@ FinancialOperations/
 | `Api` | webapi | Composition root، endpointها، middleware، احراز هویت/مجوزدهی، Problem Details، OpenAPI | منطق کسب‌وکار، کوئری EF مستقیم در کنترلر |
 | `Worker` | worker | Outbox publisher، مصرف‌کننده‌ها، retry/DLQ، jobهای زمان‌بندی‌شده | قواعد دامنه‌ی تکراری (از Application استفاده می‌کند) |
 | `Web` | blazor | رابط کاربری، کامپوننت‌های مشترک، design system، تم روشن/تیره | دسترسی به Domain/Application، تکرار قواعد کسب‌وکار |
-| `Contracts` | classlib | DTOهای قراردادی API (Request/Response)، ثابت‌ها | هیچ وابستگی به دامنه، EF، یا ASP.NET Core (حداکثر `System.Text.Json` attributes) |
+| `Contracts` | classlib | DTOهای قراردادی API (Request/Response)، ثابت‌ها، DataAnnotations اعتبارسنجی شکل | هیچ وابستگی به دامنه، EF، یا ASP.NET Core (حداکثر `System.ComponentModel.DataAnnotations` و `System.Text.Json` attributes) |
 
 ## ۳. گراف وابستگی‌ها (واقعیت پروژه، قابل بررسی در `.csproj`ها)
 
@@ -113,15 +113,17 @@ flowchart LR
 | پین `Microsoft.OpenApi 2.13.1` | یک `PackageReference` مستقیم در پروژه‌ی `Api` | رفع هشدار high-severity `NU1903` که از پکیج transitive می‌آمد (ADR-004) |
 | MAUI از فاز ۱۲ | همان‌طور که خواسته شده بود | تمرکز روی پایداری API و Web پیش از کلاینت دوم |
 | `Contracts` از `Domain` جدا نگه داشته شد | پیشنهاد اولیه فقط نام پروژه را داشت | دلیل در بخش ۴ |
+| DataAnnotations در `Contracts` | attributeها روی پارامتر primary constructor با `[property: ...]` | اعتبارسنجی شکل درست در مرز API بماند و DTO خودتوصیف باشد؛ ASP.NET Core مقدار را از property می‌خواند |
+| مخزن‌های درون‌حافظه‌ای در `Infrastructure/Persistence/InMemory` | placeholder فاز ۲ | امکان اجرای واقعی API پیش از EF Core؛ در فاز ۳ با همان اینترفیس‌های `Application` جایگزین می‌شوند |
 
 ## ۷. نقطه‌ی ترکیب (Composition Root)
 
 `Api/Program.cs` و `Worker/Program.cs` تنها جایی هستند که DI همه‌ی لایه‌ها به هم وصل می‌شود:
 
-```
+```csharp
 builder.Services
-    .AddApplication()      // فاز ۵: MediatR + Validators + Behaviors
-    .AddInfrastructure()   // فاز ۳: DbContext, Repositories, Broker
+    .AddApplication()      // فاز ۲: Use Caseها (Scoped)؛ فاز ۵: MediatR + Validators + Behaviors
+    .AddInfrastructure();  // فاز ۲: مخزن‌های درون‌حافظه‌ای؛ فاز ۳: DbContext, Repositories, Broker
 ```
 
 این کار باعث می‌شود `Application` و `Domain` قابل تست بدون میزبان باشند و «new کردن» وابستگی‌ها در کد کسب‌وکار ممنوع بماند (ضدالگوی Service Locator).

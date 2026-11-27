@@ -16,6 +16,15 @@ public static class AccountErrors
         "Account.AlreadyActive",
         "Account is already active.");
 
+    public static readonly Error AlreadyFrozen = Error.Conflict(
+        "Account.AlreadyFrozen",
+        "Account is already frozen.");
+
+    /// <summary>بستن حساب فقط با موجودی صفر مجاز است؛ خطای «موجودی ناکافی» این وضعیت را توضیح نمی‌داد.</summary>
+    public static readonly Error CloseRequiresZeroBalance = Error.Conflict(
+        "Account.CloseRequiresZeroBalance",
+        "An account can only be closed when its balance is zero.");
+
     public static readonly Error AlreadyClosed = Error.Conflict(
         "Account.AlreadyClosed",
         "Account is already closed.");

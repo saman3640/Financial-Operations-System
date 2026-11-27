@@ -1,7 +1,83 @@
 @FinancialOperations.Api_HostAddress = http://localhost:5293
+@customerId = {{registerCustomer.response.body.$.id}}
+@accountOneId = {{openAccount.response.body.$.id}}
+@accountTwoId = {{openSecondAccount.response.body.$.id}}
 
 ### قرارداد OpenAPI (فقط در محیط Development)
 GET {{FinancialOperations.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
+
+### ثبت مشتری
+# @name registerCustomer
+POST {{FinancialOperations.Api_HostAddress}}/api/customers
+Content-Type: application/json
+
+{
+  "firstName": "Saman",
+  "lastName": "Ashrafzadeh",
+  "email": "saman@example.com"
+}
+
+### افتتاح حساب مبدأ
+# @name openAccount
+POST {{FinancialOperations.Api_HostAddress}}/api/accounts
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "accountNumber": "IR1234567890123456789012",
+  "currency": "Irr"
+}
+
+### افتتاح حساب مقصد
+# @name openSecondAccount
+POST {{FinancialOperations.Api_HostAddress}}/api/accounts
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "accountNumber": "IR1234567890123456789013",
+  "currency": "Irr"
+}
+
+### شارژ حساب مبدأ
+POST {{FinancialOperations.Api_HostAddress}}/api/accounts/{{accountOneId}}/deposit
+Content-Type: application/json
+
+{
+  "amount": 1000000
+}
+
+### انتقال وجه
+POST {{FinancialOperations.Api_HostAddress}}/api/transfers
+Content-Type: application/json
+Idempotency-Key: demo-key-1
+
+{
+  "sourceAccountId": "{{accountOneId}}",
+  "destinationAccountId": "{{accountTwoId}}",
+  "amount": 250000
+}
+
+### خطای دامنه: موجودی ناکافی (400 با code = Account.InsufficientFunds)
+POST {{FinancialOperations.Api_HostAddress}}/api/transfers
+Content-Type: application/json
+Idempotency-Key: demo-key-2
+
+{
+  "sourceAccountId": "{{accountOneId}}",
+  "destinationAccountId": "{{accountTwoId}}",
+  "amount": 999999999
+}
+
+### خطای اعتبارسنجی مدل (400 با code = Request.Invalid)
+POST {{FinancialOperations.Api_HostAddress}}/api/customers
+Content-Type: application/json
+
+{
+  "firstName": "",
+  "lastName": "Test",
+  "email": "not-an-email"
+}
 
 ###

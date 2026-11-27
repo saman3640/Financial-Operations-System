@@ -7,8 +7,8 @@
 | فاز | عنوان | وضعیت | Build | Tests | مستندات |
 |---|---|---|---|---|---|
 | ۰ | برنامه‌ریزی، معماری، ساختار راه‌حل | ✅ تمام‌شده | ✅ | — (تا فاز ۱ تستی وجود ندارد) | ✅ |
-| ۱ | مبانی C#/.NET، مدل دامنه، Money، تست واحد | ✅ تمام‌شده (منتظر بازبینی) | ✅ ۰ خطا / ۰ هشدار | ✅ ۹۴ تست سبز | ✅ |
-| ۲ | ASP.NET Core Web API، اعتبارسنجی، Problem Details، OpenAPI | ⏳ در انتظار تأیید | — | — | — |
+| ۱ | مبانی C#/.NET، مدل دامنه، Money، تست واحد | ✅ تمام‌شده | ✅ ۰ خطا / ۰ هشدار | ✅ ۹۷ تست سبز | ✅ |
+| ۲ | ASP.NET Core Web API، اعتبارسنجی، Problem Details، OpenAPI | ✅ تمام‌شده (منتظر بازبینی) | ✅ ۰ خطا / ۰ هشدار | ✅ ۹۷ تست سبز | ✅ |
 | ۳ | SQL Server + EF Core، مهاجرت‌ها، اتمیک بودن انتقال | ⏳ | — | — | — |
 | ۴ | Clean Architecture و DDD، مرز Aggregate، Domain Event | ⏳ | — | — | — |
 | ۵ | CQRS و Mediator (با بررسی لایسنس) | ⏳ | — | — | — |
@@ -115,7 +115,10 @@ get /openapi/v1.json  →  200 OK  (OpenAPI 3.1.1، paths خالی چون هنو
 | موجودی قابل‌استفاده کافی | `Account.Debit` | `Account.InsufficientFunds` |
 | عملیات فقط روی حساب فعال | `Account.Debit`/`Credit` | `Account.NotActive` |
 | ارز حساب = ارز مبلغ | `Account.Debit`/`Credit` | `Account.CurrencyMismatch` |
-| بستن حساب فقط با موجودی صفر | `Account.Close` | `Account.InsufficientFunds` |
+| بستن حساب فقط با موجودی صفر | `Account.Close` | `Account.CloseRequiresZeroBalance` |
+| انجماد حساب فقط از وضعیت فعال | `Account.Freeze` | `Account.AlreadyFrozen` / `Account.NotActive` |
+| دلیل شکست انتقال حداکثر طول مجاز | `Transfer.Fail` | `Transfer.ReasonTooLong` |
+| برگشت با شناسه‌ی انتقال جبرانیِ متفاوت | `Transfer.MarkReversed` | `Transfer.ReversalTransferIdRequired` |
 | دفتر دوطرفه: دو سطر هم‌ارز با مبلغ انتقال | `Transfer.Complete` | `Transfer.*` |
 | انتقال تکمیل‌شده فقط با انتقال جبرانی اصلاح می‌شود | `Transfer.MarkReversed` | `Transfer.NotCompleted` |
 
@@ -182,6 +185,121 @@ dotnet test --filter "FullyQualifiedName~AccountTests"
 4. یک مورد خطا (`Error Type`) جدید اضافه کنید و مسیر نگاشت آن به HTTP را در فاز ۲ پیش‌بینی کنید.
 
 **فاز بعدی:** فاز ۲ — ASP.NET Core Web API، اعتبارسنجی ورودی، Problem Details، OpenAPI. **نیازمند تأیید توسعه‌دهنده.**
+
+## فاز ۲ — گزارش تکمیل
+
+**چه چیزی پیاده شد**
+
+- **Contracts** (`Customers/`, `Accounts/`, `Transfers/`): DTOهای `record` با DataAnnotations روی پارامتر primary constructor (`[property: Required]`, `[property: EmailAddress]`, `[property: Range]`, `StringLength`).
+- **Application**: پورت‌های `ICustomerRepository` / `IAccountRepository` / `ITransferRepository`، `IClock`، `ApplicationErrors`، و سه Use Case: `CustomerService`، `AccountService`، `TransferService`. Application هیچ وابستگی به ASP.NET Core یا EF Core ندارد.
+- **Infrastructure**: `SystemClock`، سه مخزن درون‌حافظه‌ای (placeholder فاز ۲)، `AddInfrastructure()`.
+- **Api**: `Program.cs` (composition root)، سه کنترلر نازک، `ApiProblemDetails`، `ResultExtensions.ToProblem`، `GlobalExceptionHandler` (`IExceptionHandler`)، `RouteNames`، `ApiMappings` (دامنه → DTO).
+- **OpenAPI** فقط در Development روی `/openapi/v1.json` با عنوان/نسخه/توضیح فارسی.
+- **Connection Stringها**: `Default` (Windows Authentication) در `appsettings.json` و `SqlLogin` (کاربر `sa`) در `appsettings.Development.json`، هر دو روی نمونه‌ی `localhost\SQLEXPRESS` — فقط برای dev؛ در فاز ۳ مصرف می‌شوند.
+
+**Endpointها**
+
+| متد | مسیر | نتیجه |
+|---|---|---|
+| POST | `/api/customers` | 201 + `Location` |
+| GET | `/api/customers` | 200 (فهرست) |
+| GET | `/api/customers/{id}` | 200 / 404 |
+| POST | `/api/customers/{id}/suspend|activate|close` | 200 / 404 / 409 |
+| POST | `/api/accounts` | 201 + `Location` |
+| GET | `/api/accounts/{id}` | 200 / 404 |
+| GET | `/api/customers/{customerId}/accounts` | 200 (فهرست) |
+| POST | `/api/accounts/{id}/deposit|freeze|activate|close` | 200 / 400 / 404 / 409 |
+| POST | `/api/transfers` (+ هدر `Idempotency-Key`) | 201 / 400 / 404 / 409 |
+| GET | `/api/transfers` ، `/api/transfers/{id}` | 200 / 404 |
+
+**نگاشت خطا → HTTP (تنها در `ApiProblemDetails.StatusFor`)**
+
+| `ErrorType` | HTTP | نمونه‌ی `code` |
+|---|---|---|
+| `Validation` | 400 | `Account.InsufficientFunds`، `Money.NegativeAmount`، `Transfer.IdempotencyKeyRequired` |
+| `NotFound` | 404 | `Customer.NotFound`، `Account.NotFound`، `Transfer.NotFound` |
+| `Conflict` | 409 | `Customer.EmailAlreadyExists`، `Account.AlreadyFrozen`، `Account.CloseRequiresZeroBalance` |
+| `Forbidden` | 403 | (فاز ۶) |
+| سایر | 500 | `Server.Unexpected` |
+
+همه‌ی خطاها `application/problem+json` با فیلدهای استاندارد + `code` + `traceId` هستند؛ خطای مدل نامعتبر `ValidationProblemDetails` با `code: "Request.Invalid"` و فهرست `errors` است.
+
+**تصمیم‌های طراحی فاز ۲**
+
+1. **کنترلر نازک، نه Minimal API:** یکسان‌سازی نگاشت خطا و خوانایی برای ۲۰+ endpoint.
+2. **idempotency از هدر، اجباری:** نبود هدر → 400؛ تکرار همان کلید → همان انتقال قبلی با 201 (بدون جابه‌جایی دوباره‌ی پول).
+3. **ارز از حساب مبدأ گرفته می‌شود:** کلاینت نمی‌تواند ارز حساب را از بدنه عوض کند.
+4. **جبران در `TransferService`:** اگر Credit یا Complete شکست بخورد، Debit/Deposit قبلی برگشت داده می‌شود (در فاز ۳ با تراکنش پایگاه‌داده جایگزین می‌شود).
+5. **مخزن‌ها Singleton، Use Caseها Scoped:** مخزن‌های درون‌حافظه‌ای باید state را نگه دارند؛ با EF Core در فاز ۳ به Scoped تغییر می‌کنند.
+6. **`RouteNames` منبع‌محور:** نام route در ASP.NET Core سراسری است؛ `nameof(GetById)` در چند کنترلر خطای راه‌اندازی می‌دهد.
+
+**مستندات**
+
+- `docs/learning/05-aspnet-core-api.md` — pipeline، `[ApiController]`، DataAnnotations، جدول `ErrorType`→HTTP، idempotency، OpenAPI، دو اشتباه واقعی فاز.
+- `docs/learning/README.md` — لینک ۰۵ فعال شد.
+- `docs/architecture/solution-structure.md` — DataAnnotations در `Contracts` و مخزن‌های درون‌حافظه‌ای به‌عنوان انحراف موقت ثبت شد.
+
+**دستورات**
+
+```bash
+dotnet build
+dotnet test
+dotnet run --project src/FinancialOperations.Api --urls http://127.0.0.1:5293
+# سپس: src/FinancialOperations.Api/FinancialOperations.Api.http یا curl
+```
+
+**نتیجه‌ی build:** موفق — ۱۰ پروژه، **۰ خطا، ۰ هشدار**.
+
+**نتیجه‌ی تست:** `Passed! - Failed: 0, Passed: 97, Skipped: 0, Total: 97` (۹۴ تست فاز ۱ + ۳ تست جدید برای کدهای خطای اصلاح‌شده).
+
+**Smoke test واقعی (روی `http://127.0.0.1:5293`)**
+
+| سناریو | نتیجه |
+|---|---|
+| `GET /openapi/v1.json` | 200، ۱۳ path |
+| ثبت مشتری / ایمیل تکراری | 201 / 409 `Customer.EmailAlreadyExists` |
+| بدنه‌ی نامعتبر | 400 `Request.Invalid` + `errors` |
+| افتتاح حساب / ارز نامعتبر | 201 / 400 `Money.UnsupportedCurrency` |
+| واریز ۱٬۰۰۰٬۰۰۰ | 200 |
+| انتقال ۲۵۰٬۰۰۰ با کلید | 201 `Completed`، موجودی 750000 / 250000 |
+| تکرار همان `Idempotency-Key` | 201، همان `id`، موجودی بدون تغییر |
+| موجودی ناکافی | 400 `Account.InsufficientFunds` |
+| بدون هدر idempotency | 400 `Transfer.IdempotencyKeyRequired` |
+| انجماد / انجماد دوباره | 200 / 409 `Account.AlreadyFrozen` |
+| بستن حساب با موجودی | 409 `Account.CloseRequiresZeroBalance` |
+| حساب ناموجود | 404 `Account.NotFound` |
+| دفتر انتقال | ۲ سطر بدهکار/بستانکار |
+
+**محدودیت‌های فاز ۲**
+
+- مخزن‌ها درون‌حافظه‌ای‌اند: با restart داده از بین می‌رود و بین چند instance مشترک نیست (فاز ۳).
+- بررسی idempotency خارج از تراکنش است و در هم‌زمانی کامل نیست؛ ایندکس یکتا روی `IdempotencyKey` در فاز ۳ لازم است.
+- جبران دستی در Application جای تراکنش اتمیک پایگاه‌داده را نمی‌گیرد (فاز ۳).
+- احراز هویت و مجوزدهی وجود ندارد؛ همه‌ی endpointها باز هستند (فاز ۶) — تا آن زمان API نباید عمومی expose شود.
+- نمونه‌ی `localhost\SQLEXPRESS` هنوز تأیید نشده است؛ connection stringها نوشته شده‌اند ولی اتصال آزمایش نشده.
+- رمز `sa` در `appsettings.Development.json` فقط نمونه‌ی آموزشی است؛ برای هر محیط واقعی باید از User Secrets / env var / secret store بیاید.
+
+**پرسش‌هایی که توسعه‌دهنده باید بتواند پاسخ دهد**
+
+1. چه چیزی در کنترلر مجاز است و چه چیزی نه؟
+2. `[ApiController]` چه کاری خودکار انجام می‌دهد؟
+3. چرا `Account.CloseRequiresZeroBalance` بهتر از `Account.InsufficientFunds` است؟ (کد خطا باید بگوید **کدام قاعده** شکست، نه یک علت نزدیک)
+4. تفاوت 400، 403، 404 و 409 در این API چیست؟
+5. idempotency چرا در عملیات مالی اجباری است و چرا بررسی حافظه‌ای کافی نیست؟
+6. Problem Details چه چیزی به کلاینت می‌دهد که یک پیام متنی نمی‌دهد؟
+7. چرا نام route باید یکتا و منبع‌محور باشد؟
+8. چرا ارز انتقال از حساب مبدأ گرفته می‌شود و نه از بدنه؟
+9. اگر `Transfer.Complete` شکست بخورد چه اتفاقی می‌افتد؟ چه چیزی در فاز ۳ عوض می‌شود؟
+
+**تمرین‌های پیشنهادی**
+
+1. تستی بنویسید که بدون `Idempotency-Key` درخواست رد شود و موجودی تغییر نکند.
+2. برای `GET /api/transfers` فیلتر `accountId` اضافه کنید و در OpenAPI توصیف کنید.
+3. یک endpoint `GET /api/accounts/{id}/statement` طراحی کنید و تصمیم صفحه‌بندی را مستند کنید.
+4. یک خطای جدید در دامنه بسازید، `ErrorType` آن را انتخاب کنید و مسیر کامل آن تا status code را دنبال کنید.
+5. سناریوی دو درخواست هم‌زمان با یک `Idempotency-Key` را بنویسید و راه‌حل فاز ۳ را پیش‌بینی کنید.
+
+**فاز بعدی:** فاز ۳ — SQL Server و EF Core، مهاجرت‌ها، تراکنش اتمیک انتقال، کنترل هم‌زمانی. **نیازمند تأیید توسعه‌دهنده.**
 
 ## تصمیم‌ها و فرض‌های باز (Assumptions)
 

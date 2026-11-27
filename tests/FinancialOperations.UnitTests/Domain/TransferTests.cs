@@ -167,6 +167,19 @@ public sealed class TransferTests
     }
 
     [Fact]
+    public void Fail_WithTooLongReason_FailsWithTypedError()
+    {
+        var transfer = CreateTransfer().Value;
+
+        var result = transfer.Fail(new string('r', Transfer.MaxReasonLength + 1), TestData.Now);
+
+        Assert.True(result.IsFailure);
+        // خطای inline قبلی از TransferErrors عبور می‌کرد و کد قابل ردیابی نداشت.
+        Assert.Equal("Transfer.ReasonTooLong", result.Error!.Code);
+        Assert.Equal(TransferStatus.Pending, transfer.Status);
+    }
+
+    [Fact]
     public void Fail_CompletedTransfer_Fails()
     {
         var transfer = CreateTransfer().Value;
@@ -190,6 +203,22 @@ public sealed class TransferTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(TransferStatus.Reversed, transfer.Status);
+        // پارامتر دیگر بی‌استفاده نیست: ارتباط برگشت در خود Aggregate ثبت می‌شود.
+        Assert.Equal(compensatingId, transfer.ReversedByTransferId);
+    }
+
+    [Fact]
+    public void MarkReversed_WithOwnId_Fails()
+    {
+        var transfer = CreateTransfer().Value;
+        transfer.Complete(TestData.Irr(0m), TestData.Irr(100m), TestData.Now);
+
+        var result = transfer.MarkReversed(transfer.Id);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Transfer.ReversalTransferIdRequired", result.Error!.Code);
+        Assert.Equal(TransferStatus.Completed, transfer.Status);
+        Assert.Null(transfer.ReversedByTransferId);
     }
 
     [Fact]

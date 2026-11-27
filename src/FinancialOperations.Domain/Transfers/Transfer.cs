@@ -65,6 +65,15 @@ public sealed class Transfer
     /// <summary>اگر این انتقال، برگشت یک انتقال دیگر باشد، شناسه‌ی انتقال اصلی.</summary>
     public Guid? ReversalOfTransferId { get; private set; }
 
+    /// <summary>
+    /// شناسه‌ی انتقال جبرانی که این انتقال را برگشت داده است.
+    /// <para>
+    /// بدون نگه‌داشتن این شناسه، فراخوان مجبور بود ارتباط برگشت را جای دیگری نگه دارد؛
+    /// اکنون واقعیت «چه چیزی این انتقال را برگشت داد» داخل خود Aggregate ثبت می‌شود.
+    /// </para>
+    /// </summary>
+    public Guid? ReversedByTransferId { get; private set; }
+
     public DateTimeOffset RequestedAt { get; private set; }
 
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -202,9 +211,7 @@ public sealed class Transfer
 
         if (normalized.Length > MaxReasonLength)
         {
-            return Error.Validation(
-                "Transfer.ReasonTooLong",
-                $"Reason cannot be longer than {MaxReasonLength} characters.");
+            return TransferErrors.ReasonTooLong(MaxReasonLength);
         }
 
         Status = TransferStatus.Failed;
@@ -217,6 +224,7 @@ public sealed class Transfer
     /// علامت‌گذاری انتقال به‌عنوان برگشت‌خورده با یک انتقال جبرانی جدید.
     /// تاریخچه ویرایش نمی‌شود؛ واقعیت جدید اضافه می‌شود.
     /// </summary>
+    /// <param name="compensatingTransferId">شناسه‌ی انتقال جبرانی؛ در <see cref="ReversedByTransferId"/> ثبت می‌شود.</param>
     public Result MarkReversed(Guid compensatingTransferId)
     {
         if (Status != TransferStatus.Completed)
@@ -229,7 +237,13 @@ public sealed class Transfer
             return TransferErrors.ReversalTransferIdRequired;
         }
 
+        if (compensatingTransferId == Id)
+        {
+            return TransferErrors.ReversalTransferIdRequired;
+        }
+
         Status = TransferStatus.Reversed;
+        ReversedByTransferId = compensatingTransferId;
         return Result.Success();
     }
 }

@@ -20,7 +20,7 @@
 | ۰۲ | [مدل‌سازی دامنه و مبانی DDD](02-domain-modeling-ddd.md) | ۰ |
 | ۰۳ | [C# پیشرفته: record، nullable، Result، async/await](03-csharp-advanced.md) | ۱ |
 | ۰۴ | [Value Object و پول (decimal، دقت، ارز)](04-money-value-object.md) | ۱ |
-| ۰۵ | ASP.NET Core: pipeline، middleware، Problem Details، OpenAPI | ۲ |
+| ۰۵ | [ASP.NET Core: pipeline، اعتبارسنجی، Problem Details، OpenAPI](05-aspnet-core-api.md) | ۲ |
 | ۰۶ | EF Core و SQL Server: tracking، ایندکس، تراکنش، isolation، همزمانی | ۳ |
 | ۰۷ | Repository و Unit of Work: چه زمانی انتزاع لازم است | ۴ |
 | ۰۸ | CQRS و Mediator (و بحث لایسنس) | ۵ |

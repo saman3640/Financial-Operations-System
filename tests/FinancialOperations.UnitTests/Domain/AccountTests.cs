@@ -160,9 +160,24 @@ public sealed class AccountTests
 
         var result = account.Close();
 
+        // خطای قبلی (InsufficientFunds) علت واقعی را توضیح نمی‌داد: مشکل «موجودی ناکافی» نیست،
+        // «نمی‌توان حساب با موجودی غیرصفر را بست» است.
         Assert.True(result.IsFailure);
-        Assert.Equal("Account.InsufficientFunds", result.Error!.Code);
+        Assert.Equal("Account.CloseRequiresZeroBalance", result.Error!.Code);
         Assert.Equal(AccountStatus.Active, account.Status);
+    }
+
+    [Fact]
+    public void Freeze_WhenAlreadyFrozen_FailsWithSpecificCode()
+    {
+        var account = TestData.OpenAccount();
+        Assert.True(account.Freeze("review").IsSuccess);
+
+        var result = account.Freeze("again");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Account.AlreadyFrozen", result.Error!.Code);
+        Assert.Equal(AccountStatus.Frozen, account.Status);
     }
 
     [Fact]

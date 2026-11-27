@@ -40,6 +40,10 @@ public static class TransferErrors
         "Transfer.ReasonRequired",
         "A reason is required to fail a transfer.");
 
+    public static Error ReasonTooLong(int maxLength) => Error.Validation(
+        "Transfer.ReasonTooLong",
+        $"Reason cannot be longer than {maxLength} characters.");
+
     public static readonly Error ReversalTransferIdRequired = Error.Validation(
         "Transfer.ReversalTransferIdRequired",
         "Compensating transfer id is required.");

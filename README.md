@@ -15,13 +15,14 @@
 
 | مورد | وضعیت |
 |---|---|
-| فاز جاری | **فاز ۱ — مدل دامنه و تست واحد (تکمیل‌شده، منتظر بازبینی)** |
+| فاز جاری | **فاز ۲ — ASP.NET Core Web API (تکمیل‌شده، منتظر بازبینی)** |
 | ساخت راه‌حل | ✅ ۱۰ پروژه، `dotnet build` موفق — ۰ خطا، ۰ هشدار |
-| اجرای API | ✅ `/openapi/v1.json` با HTTP 200 (بدون endpoint دامنه‌ای تا فاز ۲) |
+| اجرای API | ✅ ۱۳ endpoint دامنه‌ای + `/openapi/v1.json` |
 | امنیت وابستگی‌ها | ✅ `dotnet list package --vulnerable` بدون یافته (ADR-004) |
-| تست‌ها | ✅ ۹۴ تست واحد دامنه، همه سبز (`dotnet test`) |
+| تست‌ها | ✅ ۹۷ تست واحد، همه سبز (`dotnet test`) |
 | مدل دامنه | ✅ `Money`, `Customer`, `Account`, `Transfer` با خطاهای `Result`-محور |
-| فاز بعدی | فاز ۲ — ASP.NET Core Web API، اعتبارسنجی، Problem Details (نیازمند تأیید شما) |
+| مرز HTTP | ✅ کنترلر نازک، اعتبارسنجی DataAnnotations، Problem Details (RFC 9457)، idempotency |
+| فاز بعدی | فاز ۳ — EF Core و SQL Server، تراکنش اتمیک (نیازمند تأیید شما) |
 
 جزئیات هر فاز در [`LEARNING_PROGRESS.md`](LEARNING_PROGRESS.md).
 
@@ -34,7 +35,7 @@
 | MAUI workloads | `android`, `ios`, `maccatalyst`, `maui-windows`, `wasm-tools` نصب‌اند (برای فاز ۱۲ اختیاری) |
 | Docker | ❌ **نصب نیست** — فاز ۱۰ (کانتینری‌سازی) تا نصب Docker قابل اجرا و تست نیست |
 | Git | ✅ مخزن initialize شده و به `origin` (GitHub) متصل و push شده است |
-| SQL Server | باید بررسی شود؛ برای اجرای واقعی به یک نمونه‌ی SQL Server یا container نیاز است |
+| SQL Server | connection stringها برای `localhost\SQLEXPRESS` (Windows Auth و `sa`) نوشته شده‌اند؛ نمونه هنوز **آزمایش نشده** است |
 
 ## ساختار راه‌حل
 
@@ -62,20 +63,32 @@ FinancialOperations/
 
 توضیح کامل مسئولیت هر پروژه و قانون جهت وابستگی‌ها: [`docs/architecture/solution-structure.md`](docs/architecture/solution-structure.md).
 
-## اجرا در وضعیت فعلی (فاز ۱)
+## اجرا در وضعیت فعلی (فاز ۲)
 
 ```bash
 # restore + build کل راه‌حل
 dotnet build
 
-# اجرای تست‌های واحد دامنه
+# اجرای تست‌ها
 dotnet test
 
-# اجرای API (فقط host و OpenAPI؛ هنوز endpoint دامنه‌ای ندارد)
-dotnet run --project src/FinancialOperations.Api
+# اجرای API
+dotnet run --project src/FinancialOperations.Api --urls http://127.0.0.1:5293
 ```
 
-پس از اجرا، در محیط Development مسیر `/openapi/v1.json` قرارداد OpenAPI را برمی‌گرداند.
+پس از اجرا در محیط Development:
+
+- `/openapi/v1.json` — سند OpenAPI 3.1
+- `/api/customers`, `/api/accounts`, `/api/transfers` — endpointهای دامنه‌ای
+
+نمونه‌ی کامل درخواست‌ها در `src/FinancialOperations.Api/FinancialOperations.Api.http` است. همه‌ی خطاها `application/problem+json` با `code` و `traceId` هستند.
+
+انتقال وجه نیاز به هدر `Idempotency-Key` دارد؛ تکرار همان کلید، پول را دوباره جابه‌جا نمی‌کند و همان انتقال قبلی را برمی‌گرداند.
+
+**Connection Stringها** (برای فاز ۳؛ ابتدا متغیر محیطی `ConnectionStrings__Default` را بررسی کنید):
+
+- `appsettings.json` → `Default`: Windows Authentication روی `localhost\SQLEXPRESS`
+- `appsettings.Development.json` → `SqlLogin`: ورود با کاربر `sa` (فقط نمونه‌ی آموزشی؛ در محیط واقعی از User Secrets / env var استفاده کنید)
 
 ## فازها
 
@@ -83,7 +96,7 @@ dotnet run --project src/FinancialOperations.Api
 |---|---|---|
 | ۰ | برنامه‌ریزی، معماری، مستندات اولیه | ✅ |
 | ۱ | مبانی C#/.NET، مدل دامنه، Money، تست واحد دامنه | ✅ |
-| ۲ | ASP.NET Core Web API، اعتبارسنجی، Problem Details، OpenAPI | ⏳ |
+| ۲ | ASP.NET Core Web API، اعتبارسنجی، Problem Details، OpenAPI | ✅ |
 | ۳ | SQL Server و EF Core، مهاجرت‌ها، اتمیک بودن انتقال | ⏳ |
 | ۴ | Clean Architecture و DDD، مرز Aggregateها، Domain Event | ⏳ |
 | ۵ | CQRS و Mediator (با بررسی لایسنس MediatR) | ⏳ |
@@ -107,6 +120,9 @@ dotnet run --project src/FinancialOperations.Api
 ## محدودیت‌های شناخته‌شده
 
 - Docker روی این ماشین نصب نیست؛ کانتینری‌سازی و بخشی از observability قابل اجرا/تست نیست.
+- مخزن‌های داده درون‌حافظه‌ای‌اند (placeholder فاز ۲)؛ داده با restart از بین می‌رود و idempotency در هم‌زمانی کامل نیست.
+- احراز هویت و مجوزدهی وجود ندارد؛ API فعلاً باید فقط محلی اجرا شود (فاز ۶).
+- رمز `sa` در `appsettings.Development.json` یک نمونه‌ی آموزشی است و برای محیط واقعی مناسب نیست.
 - اجرای HTTP-only با هشدار بی‌خطر `Failed to determine the https port for redirect` همراه است (به‌دلیل فعال بودن `UseHttpsRedirection`).
 - قالب `.sln` کلاسیک به‌جای `.slnx` پیش‌فرض SDK 10 استفاده شده تا سازگاری ابزارها حفظ شود.
 - نگاشت دامنه به EF Core و کنترل هم‌زمانی (`RowVersion`) هنوز پیاده نشده است؛ در فاز ۳ اضافه می‌شود.

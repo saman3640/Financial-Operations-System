@@ -120,7 +120,7 @@ public sealed class Account
 
         if (Status == AccountStatus.Frozen)
         {
-            return AccountErrors.NotActive;
+            return AccountErrors.AlreadyFrozen;
         }
 
         var reasonError = ValidateReason(reason);
@@ -159,7 +159,7 @@ public sealed class Account
 
         if (!Balance.IsZero)
         {
-            return AccountErrors.InsufficientFunds;
+            return AccountErrors.CloseRequiresZeroBalance;
         }
 
         Status = AccountStatus.Closed;
