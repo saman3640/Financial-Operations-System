@@ -7,8 +7,8 @@
 | فاز | عنوان | وضعیت | Build | Tests | مستندات |
 |---|---|---|---|---|---|
 | ۰ | برنامه‌ریزی، معماری، ساختار راه‌حل | ✅ تمام‌شده | ✅ | — (تا فاز ۱ تستی وجود ندارد) | ✅ |
-| ۱ | مبانی C#/.NET، مدل دامنه، Money، تست واحد | ⏳ در انتظار تأیید | — | — | — |
-| ۲ | ASP.NET Core Web API، اعتبارسنجی، Problem Details، OpenAPI | ⏳ | — | — | — |
+| ۱ | مبانی C#/.NET، مدل دامنه، Money، تست واحد | ✅ تمام‌شده (منتظر بازبینی) | ✅ ۰ خطا / ۰ هشدار | ✅ ۹۴ تست سبز | ✅ |
+| ۲ | ASP.NET Core Web API، اعتبارسنجی، Problem Details، OpenAPI | ⏳ در انتظار تأیید | — | — | — |
 | ۳ | SQL Server + EF Core، مهاجرت‌ها، اتمیک بودن انتقال | ⏳ | — | — | — |
 | ۴ | Clean Architecture و DDD، مرز Aggregate، Domain Event | ⏳ | — | — | — |
 | ۵ | CQRS و Mediator (با بررسی لایسنس) | ⏳ | — | — | — |
@@ -89,6 +89,99 @@ get /openapi/v1.json  →  200 OK  (OpenAPI 3.1.1، paths خالی چون هنو
 4. یک ماژول فرضی `Fees` طراحی کنید؛ مشخص کنید Aggregate جدید لازم است یا Policy.
 
 **فاز بعدی:** فاز ۱ — مدل دامنه‌ی واقعی (Customer/Account/Transfer/Money)، تست واحد دامنه. **نیازمند تأیید توسعه‌دهنده.**
+
+## فاز ۱ — گزارش تکمیل
+
+**چه چیزی پیاده شد**
+
+- `Money` (VO) بر پایه‌ی `decimal`: مبلغ نامنفی، حداکثر ۴ رقم اعشار (`decimal(19,4)`)، ارز اجباری، `Add`/`Subtract` با بررسی ارز یکسان.
+- `Currency` به‌صورت enum بسته (`Irr`, `Usd`, `Eur`)؛ ارز پیش‌فرض `IRR`.
+- `Result` و `Result<T>` + `Error` (با `Code` پایدار و `ErrorType`) به‌جای استثنا برای قواعد کسب‌وکار.
+- VOهای `Email` (نرمال‌سازی + اعتبارسنجی)، `PersonName`، `AccountNumber` (IR + ۲۲ رقم)، `TransferReference` (خوانا و یکتا).
+- `Customer` (Aggregate Root): `Register`/`Suspend`/`Activate`/`Close` با انتقال وضعیت کنترل‌شده.
+- `Account` (Aggregate Root): `Open`/`Debit`/`Credit`/`Freeze`/`Activate`/`Close`؛ بدون هیچ setter عمومی روی موجودی؛ موجودی قابل‌استفاده جدا نگه داشته می‌شود.
+- `Transfer` (Aggregate Root): `Create` (مبلغ > ۰، مبدأ ≠ مقصد، کلید idempotency)، `Complete` (ثبت دو سطر دفتر بدهکار/بستانکار با `BalanceAfter`)، `Fail`، `MarkReversed`؛ سطرهای دفتر از بیرون قابل تغییر نیستند.
+- `Transaction` (سطر دفتر، تغییرناپذیر) با `LedgerDirection`.
+
+**قواعد دامنه‌ی اجراشده (Invariantها)**
+
+| Invariant | اجرا در | کد خطا |
+|---|---|---|
+| مبلغ پول ≥ ۰ | `Money.Create` | `Money.NegativeAmount` |
+| حداکثر ۴ رقم اعشار / سقف `decimal(19,4)` | `Money.Create` | `Money.TooManyDecimals` / `Money.AmountTooLarge` |
+| جمع/تفریق فقط با ارز یکسان | `Money.Add`/`Subtract` | `Money.DifferentCurrency` |
+| مبلغ انتقال > ۰ | `Transfer.Create` | `Transfer.AmountMustBePositive` |
+| مبدأ ≠ مقصد | `Transfer.Create` | `Transfer.SameAccount` |
+| موجودی قابل‌استفاده کافی | `Account.Debit` | `Account.InsufficientFunds` |
+| عملیات فقط روی حساب فعال | `Account.Debit`/`Credit` | `Account.NotActive` |
+| ارز حساب = ارز مبلغ | `Account.Debit`/`Credit` | `Account.CurrencyMismatch` |
+| بستن حساب فقط با موجودی صفر | `Account.Close` | `Account.InsufficientFunds` |
+| دفتر دوطرفه: دو سطر هم‌ارز با مبلغ انتقال | `Transfer.Complete` | `Transfer.*` |
+| انتقال تکمیل‌شده فقط با انتقال جبرانی اصلاح می‌شود | `Transfer.MarkReversed` | `Transfer.NotCompleted` |
+
+**مستندات**
+
+- `docs/learning/03-csharp-advanced.md` — record، nullable، `Result` در برابر استثنا، `async`/`CancellationToken`، زمان و `DateTimeOffset`.
+- `docs/learning/04-money-value-object.md` — چرا `decimal`، معنی `decimal(19,4)`، سیاست ردکردن گردکردن، ارز داخل پول.
+- `docs/learning/README.md` — لینک‌های فاز ۱ فعال شد.
+
+**دستورات**
+
+```bash
+dotnet build                                   # کل راه‌حل
+dotnet test                                    # ۹۴ تست واحد دامنه
+dotnet test --filter "FullyQualifiedName~AccountTests"
+```
+
+**نتیجه‌ی build:** موفق — ۱۰ پروژه، **۰ خطا، ۰ هشدار**.
+
+**نتیجه‌ی تست:** `Passed! - Failed: 0, Passed: 94, Skipped: 0, Total: 94` (پروژه‌ی `FinancialOperations.UnitTests`).
+
+**پوشش تست**
+
+| فایل | موضوع |
+|---|---|
+| `MoneyTests` | دقت، منفی، سرریز، ارز، جمع/تفریق |
+| `EmailTests` | نرمال‌سازی و فرمت‌های نامعتبر |
+| `PersonNameTests` | trim، خالی، طول |
+| `AccountNumberTests` | پیشوند، طول، کاراکتر، نرمال‌سازی |
+| `CustomerTests` | چرخه‌ی وضعیت مشتری |
+| `AccountTests` | موجودی، ارز، وضعیت، بستن حساب |
+| `TransferTests` | ایجاد، تکمیل، دفتر دوطرفه، شکست، برگشت |
+| `TransferReferenceTests` | قالب شناسه‌ی خوانا |
+
+**یادداشت طراحی (تصمیم‌های فاز ۱)**
+
+1. **گردکردن رد می‌شود، نه انجام:** ورودی با بیش از ۴ رقم اعشار خطا می‌گیرد تا مبلغ کاربر بی‌صدا تغییر نکند؛ سیاست گردکردن در صورت نیاز باید مستند و صریح اضافه شود.
+2. **مبلغ صفر در `Money` مجاز است، در `Transfer` نه:** صفر یک موجودی معتبر است ولی انتقال صفر معنای کسب‌وکار ندارد؛ قاعده در جای درست خود قرار گرفته است.
+3. **`Transfer.Complete` دو حساب را تغییر نمی‌دهد:** موجودی پس از عملیات از Application پاس داده می‌شود؛ هماهنگی برداشت/واریز در یک تراکنش کار Use Case است (فاز ۳). دلیل: `Account` یک Aggregate مستقل با کنترل هم‌زمانی خودش است.
+4. **`RowVersion` و نگاشت ORM عمداً در فاز ۱ نیستند:** کنترل هم‌زمانی، موضوع فاز ۳ است و در دامنه به‌صورت مصنوعی شبیه‌سازی نشد.
+5. **Domain Eventها هنوز اضافه نشده‌اند:** طبق نقشه‌ی فازها، فاز ۴ است؛ در فاز ۱ فقط رفتار و Invariantها.
+
+**محدودیت‌ها**
+
+- هیچ endpoint دامنه‌ای وجود ندارد؛ دامنه فقط با تست واحد قابل استفاده است (فاز ۲).
+- نگاشت EF Core، مهاجرت و کنترل هم‌زمانی واقعی پیاده نشده است (فاز ۳).
+- تبدیل ارز، Hold/رزرو موجودی و کارمزد عمداً مدل نشده‌اند (فرض‌های A1/A2).
+
+**پرسش‌هایی که توسعه‌دهنده باید بتواند پاسخ دهد**
+
+1. چرا `Money` هم مبلغ دارد و هم ارز؟ چه باگی را حذف می‌کند؟
+2. چرا `Money.Create` ورودی با ۵ رقم اعشار را گرد نمی‌کند و رد می‌کند؟
+3. چرا در `Account` هیچ setter عمومی برای `Balance` وجود ندارد؟
+4. تفاوت `Pending`, `Completed`, `Failed`, `Reversed` در `Transfer` چیست؟
+5. چرا `Transfer.Complete` موجودی‌های بعد از عملیات را از بیرون می‌گیرد؟
+6. چرا برگشت، تراکنش جبرانی است و سطر دفتر ویرایش نمی‌شود؟
+7. چرا خطاهای کسب‌وکار `Result` هستند و نه استثنا؟
+
+**تمرین‌های پیشنهادی**
+
+1. یک تست برای «انتقال از حساب منجمد» بنویسید؛ کدام لایه باید آن را رد کند و چرا در دامنه‌ی `Transfer` نیست؟
+2. `Money` را طوری گسترش دهید که دقت اعشار بر اساس ارز متفاوت باشد (IRR بدون اعشار، USD با ۲ رقم) و تست‌های شکسته را اصلاح کنید.
+3. برای `Account.Debit` یک invariant «موجودی قابل‌استفاده ≤ موجودی» اضافه کنید و توضیح دهید امروز چرا همیشه برقرار است.
+4. یک مورد خطا (`Error Type`) جدید اضافه کنید و مسیر نگاشت آن به HTTP را در فاز ۲ پیش‌بینی کنید.
+
+**فاز بعدی:** فاز ۲ — ASP.NET Core Web API، اعتبارسنجی ورودی، Problem Details، OpenAPI. **نیازمند تأیید توسعه‌دهنده.**
 
 ## تصمیم‌ها و فرض‌های باز (Assumptions)
 

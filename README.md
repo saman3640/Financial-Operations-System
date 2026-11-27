@@ -15,12 +15,13 @@
 
 | مورد | وضعیت |
 |---|---|
-| فاز جاری | **فاز ۰ — برنامه‌ریزی و معماری (تکمیل‌شده)** |
+| فاز جاری | **فاز ۱ — مدل دامنه و تست واحد (تکمیل‌شده، منتظر بازبینی)** |
 | ساخت راه‌حل | ✅ ۱۰ پروژه، `dotnet build` موفق — ۰ خطا، ۰ هشدار |
 | اجرای API | ✅ `/openapi/v1.json` با HTTP 200 (بدون endpoint دامنه‌ای تا فاز ۲) |
 | امنیت وابستگی‌ها | ✅ `dotnet list package --vulnerable` بدون یافته (ADR-004) |
-| تست‌ها | ⏳ تا فاز ۱ تست واقعی وجود ندارد (پروژه‌های تست ساخته شده‌اند) |
-| فاز بعدی | فاز ۱ — مبانی C#/.NET و مدل دامنه (نیازمند تأیید شما) |
+| تست‌ها | ✅ ۹۴ تست واحد دامنه، همه سبز (`dotnet test`) |
+| مدل دامنه | ✅ `Money`, `Customer`, `Account`, `Transfer` با خطاهای `Result`-محور |
+| فاز بعدی | فاز ۲ — ASP.NET Core Web API، اعتبارسنجی، Problem Details (نیازمند تأیید شما) |
 
 جزئیات هر فاز در [`LEARNING_PROGRESS.md`](LEARNING_PROGRESS.md).
 
@@ -32,7 +33,7 @@
 | Runtimes | `Microsoft.NETCore.App 10.0.9`، `Microsoft.AspNetCore.App 10.0.9` |
 | MAUI workloads | `android`, `ios`, `maccatalyst`, `maui-windows`, `wasm-tools` نصب‌اند (برای فاز ۱۲ اختیاری) |
 | Docker | ❌ **نصب نیست** — فاز ۱۰ (کانتینری‌سازی) تا نصب Docker قابل اجرا و تست نیست |
-| Git | ❌ مخزن initialize نشده است (`.git` وجود ندارد) |
+| Git | ✅ مخزن initialize شده و به `origin` (GitHub) متصل و push شده است |
 | SQL Server | باید بررسی شود؛ برای اجرای واقعی به یک نمونه‌ی SQL Server یا container نیاز است |
 
 ## ساختار راه‌حل
@@ -61,11 +62,14 @@ FinancialOperations/
 
 توضیح کامل مسئولیت هر پروژه و قانون جهت وابستگی‌ها: [`docs/architecture/solution-structure.md`](docs/architecture/solution-structure.md).
 
-## اجرا در وضعیت فعلی (فاز ۰)
+## اجرا در وضعیت فعلی (فاز ۱)
 
 ```bash
 # restore + build کل راه‌حل
 dotnet build
+
+# اجرای تست‌های واحد دامنه
+dotnet test
 
 # اجرای API (فقط host و OpenAPI؛ هنوز endpoint دامنه‌ای ندارد)
 dotnet run --project src/FinancialOperations.Api
@@ -78,7 +82,7 @@ dotnet run --project src/FinancialOperations.Api
 | فاز | موضوع | وضعیت |
 |---|---|---|
 | ۰ | برنامه‌ریزی، معماری، مستندات اولیه | ✅ |
-| ۱ | مبانی C#/.NET، مدل دامنه، Money، تست واحد دامنه | ⏳ |
+| ۱ | مبانی C#/.NET، مدل دامنه، Money، تست واحد دامنه | ✅ |
 | ۲ | ASP.NET Core Web API، اعتبارسنجی، Problem Details، OpenAPI | ⏳ |
 | ۳ | SQL Server و EF Core، مهاجرت‌ها، اتمیک بودن انتقال | ⏳ |
 | ۴ | Clean Architecture و DDD، مرز Aggregateها، Domain Event | ⏳ |
@@ -105,7 +109,7 @@ dotnet run --project src/FinancialOperations.Api
 - Docker روی این ماشین نصب نیست؛ کانتینری‌سازی و بخشی از observability قابل اجرا/تست نیست.
 - اجرای HTTP-only با هشدار بی‌خطر `Failed to determine the https port for redirect` همراه است (به‌دلیل فعال بودن `UseHttpsRedirection`).
 - قالب `.sln` کلاسیک به‌جای `.slnx` پیش‌فرض SDK 10 استفاده شده تا سازگاری ابزارها حفظ شود.
-- Git initialize نشده است؛ طبق قاعده‌ی پروژه تا initialize شدن مخزن، commit ساخته نمی‌شود.
+- نگاشت دامنه به EF Core و کنترل هم‌زمانی (`RowVersion`) هنوز پیاده نشده است؛ در فاز ۳ اضافه می‌شود.
 - پشتیبانی واقعی SQL Server (نسخه/نمونه) هنوز تأیید نشده است.
 - لایسنس MediatR باید در فاز ۵ بررسی شود؛ در صورت نامناسب بودن، یک انتزاع کوچک mediator داخلی با مستندسازی جایگزین می‌شود.
 - Kafka، Elasticsearch و Nexus به‌عنوان افزونه‌های اختیاری در نظر گرفته شده‌اند، نه بخش اصلی.
